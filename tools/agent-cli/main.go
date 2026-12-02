@@ -713,6 +713,9 @@ func main() {
   version            revision this binary was built from; flags a stale or dirty build
   build [targets]    drop objects, make (--dir, --cflags)
   run ROM [ROM...]   boot ROMs in gopher64, print debugf output (--secs, --until, --grep, --sd-image)
+  play build|test    the page's in-browser player (docs/play/): build = bun tools/play-build.ts (n64js at
+                     a pinned commit + our patch, the ROM, hashes); test = bun tools/play-test.ts
+                     (headless Chrome: frames, speed, keyboard and touch input, pause, reset, fallback)
   gate G[,G...]      correctness gates: the N64 ROM in the emulator against the host build of the same
                      engine (gemman64t|gemman64|gemmaspec|gemmackpt|gemmabitexact|gemmadyn|gemmatail|
                      gemmafault|gemmaalarm)
@@ -738,6 +741,8 @@ Env: GOPHER64=<emulator binary> GOPHER64_ARGS="<flags>" pick another build.`)
 		cmdRun(os.Args[2:])
 	case "gate":
 		cmdGate(os.Args[2:])
+	case "play":
+		cmdPlay(os.Args[2:])
 	default:
 		die("unknown subcommand %q (try --help)", os.Args[1])
 	}

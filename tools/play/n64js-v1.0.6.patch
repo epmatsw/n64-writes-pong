@@ -1,0 +1,84 @@
+diff --git a/src/cpu/r4300.js b/src/cpu/r4300.js
+index 38650d0..cbecc38 100644
+--- a/src/cpu/r4300.js
++++ b/src/cpu/r4300.js
+@@ -1998,8 +1998,17 @@ export class CPU0 {
+   execLUI(rt, imm) { this.setRegS32Extend(rt, imm << 16); }
+ 
+   // Helpers for load and store instructions.
+-  addrS32(base, imms) { return (this.getRegS32Lo(base) + imms) >> 0; }
+-  addrU32(base, imms) { return (this.getRegS32Lo(base) + imms) >>> 0; }
++  // n64-writes-pong patch: 64-bit XKPHYS addresses. libdragon's io_read()/io_write() reach the
++  // cartridge through 0x9000_0000_xxxx_xxxx (uncached physical). Only that window is handled:
++  // it is folded onto KSEG1, which maps the same first 512 MiB of physical space.
++  addrS32(base, imms) {
++    const lo = this.gprS32[base * 2] + imms;
++    return this.gprS32[base * 2 + 1] === -0x70000000 ? ((lo & 0x1fffffff) | 0xa0000000) >> 0 : lo >> 0;
++  }
++  addrU32(base, imms) {
++    const lo = this.gprS32[base * 2] + imms;
++    return this.gprS32[base * 2 + 1] === -0x70000000 ? ((lo & 0x1fffffff) | 0xa0000000) >>> 0 : lo >>> 0;
++  }
+ 
+   calcDebuggerAddress(inst) {
+     return this.addrS32(base(inst), imms(inst));
+diff --git a/src/devices/mi.js b/src/devices/mi.js
+index 9fdd892..e0eae23 100644
+--- a/src/devices/mi.js
++++ b/src/devices/mi.js
+@@ -125,6 +125,12 @@ export class MIRegDevice extends Device {
+ 
+     this.mem.set32(MI_MODE_REG, mode);
+ 
++    // n64-writes-pong patch: MI repeat (init) mode. Setting it arms the next RDRAM write to be
++    // repeated over (value & 0x7f) + 1 bytes; libdragon's sys_hw_memset relies on it and
++    // refuses to run without it. The write itself is in UncachedMemDevice.write64.
++    if (value & MI_SET_INIT) { this.repeatBytes = (value & 0x7f) + 1; }
++    if (value & MI_CLR_INIT) { this.repeatBytes = 0; }
++
+     if (value & MI_CLR_DP_INTR) {
+       this.mem.clearBits32(MI_INTR_REG, MI_INTR_DP);
+       n64js.cpu0.updateCause3();
+diff --git a/src/devices/pi.js b/src/devices/pi.js
+index ac87d5b..40f0c33 100644
+--- a/src/devices/pi.js
++++ b/src/devices/pi.js
+@@ -75,7 +75,9 @@ export class PIRegDevice extends Device {
+   readU32(address) {
+     const ea = this.calcReadEA(address);
+     if (ea + 4 > this.u8.length) {
+-      throw 'Read is out of range';
++      // n64-writes-pong patch: libdragon's entropy collector reads the unmapped word after the
++      // last PI register. Answer 0 instead of halting the emulator.
++      return 0;
+     }
+     let v = this.mem.getS32(ea);
+     switch (ea) {
+diff --git a/src/devices/ram.js b/src/devices/ram.js
+index 2d7fdac..7624611 100644
+--- a/src/devices/ram.js
++++ b/src/devices/ram.js
+@@ -54,6 +54,23 @@ export class UncachedMemDevice extends Device {
+   constructor(hardware, rangeStart, rangeEnd) {
+     super("RAM", hardware, hardware.ram, rangeStart, rangeEnd);
+   }
++
++  // n64-writes-pong patch: MI repeat mode (see MIRegDevice.writeModeReg). The armed 64-bit write
++  // is repeated over the requested byte count, then the mode clears itself.
++  write64(address, value) {
++    const mi = this.hardware.miRegDevice;
++    const count = mi.repeatBytes;
++    if (!count) {
++      super.write64(address, value);
++      return;
++    }
++    mi.repeatBytes = 0;
++    mi.mem.clearBits32(0, 0x80);  // MI_MODE_REG, MI_MODE_INIT
++    const ea = this.calcWriteEA(address);
++    for (let i = 0; i < count && ea + i < this.u8.length; i++) {
++      this.u8[ea + i] = Number((value >> BigInt(56 - 8 * (i & 7))) & 0xffn);
++    }
++  }
+ }
+ 
+ export class InvalidMemDevice extends Device {

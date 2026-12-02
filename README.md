@@ -280,6 +280,16 @@ started while the computer's paddle follows the ball.
 | ![frame 120](samples/screenshots/pong-emulated-frame120.png) | ![frame 400](samples/screenshots/pong-emulated-frame400.png) |
 | ![frame 700](samples/screenshots/pong-emulated-frame700.png) | ![frame 1000](samples/screenshots/pong-emulated-frame1000.png) |
 
+### The game, in your browser
+
+The [project page](https://epmatsw.github.io/n64-writes-pong/#play) runs `samples/pong.z64`, the
+ROM itself and unchanged, in [n64js](https://github.com/hulkholden/n64js), a Nintendo 64 emulator
+written in JavaScript. Arrow Up and Arrow Down are the D-pad. n64js v1.0.6 needs three small
+additions before this libdragon ROM will start (64-bit XKPHYS addresses, MI repeat mode, one
+unmapped PI read); [docs/play/README.md](docs/play/README.md) lists them, the files and their
+hashes. `bun tools/play-build.ts` rebuilds the files and `bun tools/play-test.ts` plays the game
+in headless Chrome and checks that the paddle follows the keys.
+
 ### The game, on the console
 
 > **Placeholder:** a photo of `pong.z64` running on the real console goes here.
@@ -576,6 +586,7 @@ setting) for checking another console and cartridge: `make -C src/pitiming`.
 | `docs/engine.md` | the model, the memory map and the RSP kernels' integer arithmetic |
 | `docs/index.html` | the project page (GitHub Pages), written by `tools/site-build.ts`; its link-preview card and icons by `tools/og-build.ts` |
 | `samples/` | what the console wrote, the game ROM, photos and screenshots |
+| `docs/play/` | the game in the browser: the ROM, the n64js bundle (MIT) and the page's player, built by `tools/play-build.ts` from `tools/play/` and checked by `tools/play-test.ts` |
 | `emu/` | the gopher64 patch |
 
 ## Credits and license
@@ -584,6 +595,10 @@ setting) for checking another console and cartridge: `make -C src/pitiming`.
   framework for custom RSP microcode.
 - [gopher64](https://github.com/gopher64/gopher64), the emulator every test ran in. The patch in
   `emu/` is a change to gopher64 and falls under gopher64's GPL-3.0.
+- [n64js](https://github.com/hulkholden/n64js) by Paul Holden, the JavaScript emulator that runs the
+  game on the project page. `docs/play/n64js-core.js` is a build of it and
+  `tools/play/n64js-v1.0.6.patch` is a change to it; both are under n64js's MIT licence
+  (`docs/play/LICENSE-n64js.txt`).
 - [SummerCart64](https://summercart64.dev), the open-source flash cartridge.
 - [Gemma](https://ai.google.dev/gemma) by Google; the weights are not part of this repository and
   are under the Gemma Terms of Use.
@@ -591,4 +606,4 @@ setting) for checking another console and cartridge: `make -C src/pitiming`.
   formats and sampler the engine follows.
 - `src/llm/n64libm/` is newlib's fdlibm float math, unchanged, with its original notices.
 
-Everything in this repository is released into the public domain under the [Unlicense](UNLICENSE), except the two parts named above that carry their own terms: the gopher64 patch in `emu/` (GPL-3.0) and `src/llm/n64libm/` (fdlibm's original notices). The generated program in `samples/` is the model's output, also dedicated to the public domain as far as anyone holds rights in it.
+Everything in this repository is released into the public domain under the [Unlicense](UNLICENSE), except the three parts named above that carry their own terms: the gopher64 patch in `emu/` (GPL-3.0), `src/llm/n64libm/` (fdlibm's original notices) and the n64js build and patch (MIT). The generated program in `samples/` is the model's output, also dedicated to the public domain as far as anyone holds rights in it.

@@ -41,7 +41,7 @@
     </div>
   </div>
 </header>
-<nav aria-label="Sections"><div class="wrap"><a href="#run">The run</a><a href="#game">The game</a><a href="#program">The program</a><a href="#prompt">The prompt</a><a href="#how">How</a><a href="#tricks">Tricks</a><a href="#perf">Performance</a><a href="#limits">Limits</a><a href="#build">Build</a></div></nav>
+<nav aria-label="Sections"><div class="wrap"><a href="#run">The run</a><a href="#game">The game</a><a href="#play">Play</a><a href="#program">The program</a><a href="#prompt">The prompt</a><a href="#how">How</a><a href="#tricks">Tricks</a><a href="#perf">Performance</a><a href="#limits">Limits</a><a href="#build">Build</a></div></nav>
 <main id="main">
 <section class="wrap" aria-label="Key numbers">
   <dl class="facts"><div><dt>on the console's clock</dt><dd>16:00:30</dd></div><div><dt>tokens written</dt><dd>1,094</dd></div><div><dt>passes over 2 GB of weights</dt><dd>209</dd></div><div><dt>tokens per pass</dt><dd>5.23</dd></div><div><dt>checkpoints, 0 SD errors</dt><dd>29</dd></div><div><dt>of RAM</dt><dd>8 MB</dd></div></dl>
@@ -69,6 +69,28 @@
     <figure><img class="px" src="assets/pong-frame1000.png" loading="lazy" width="640" height="480" alt="Pong: scores P1 1 and P2 7."><figcaption>Frame 1000</figcaption></figure>
   </div>
   <p class="note">A photo of the game on the real console will be added here.</p>
+</section>
+
+<section id="play" class="wrap">
+  <h2>Play it</h2>
+  <link rel="stylesheet" href="play/play.css">
+  <p>This is the ROM itself, the same 147 KB file as in the repository, running in your browser. The emulator is <a href="https://github.com/hulkholden/n64js">n64js</a>, a Nintendo 64 emulator written in JavaScript, with three small additions the ROM needs (<a href="https://github.com/epmatsw/n64-writes-pong/blob/main/docs/play/README.md">listed here</a>). Nothing is downloaded until you press Start: then the emulator and the ROM, about 580 KB, from this site only. The game has no sound, no title screen and no end: you are the left paddle and the score just keeps counting.</p>
+  <div class="player" id="player" data-state="idle">
+    <div class="screen">
+      <canvas width="320" height="240" tabindex="0" role="application" aria-label="Pong, running in an emulator. Arrow Up and Arrow Down move the left paddle."></canvas>
+      <div class="overlay"><button type="button" class="start">Start the game</button><p></p></div>
+    </div>
+    <div class="pad">
+      <button type="button" class="hold" data-button="UP" aria-label="Up: hold to move the paddle up" disabled>&#9650; Up</button>
+      <button type="button" class="hold" data-button="DOWN" aria-label="Down: hold to move the paddle down" disabled>&#9660; Down</button>
+      <button type="button" class="pause ghost" aria-pressed="false" disabled>Pause</button>
+      <button type="button" class="reset ghost" disabled>Reset</button>
+    </div>
+    <p class="status" role="status" aria-live="polite"></p>
+  </div>
+  <p class="keys"><kbd>&uarr;</kbd> <kbd>&darr;</kbd> or <kbd>W</kbd> <kbd>S</kbd> are the D-pad (click the game first), <kbd>P</kbd> pauses. A gamepad's D-pad or left stick works too, and the Up and Down buttons are for touch screens.</p>
+  <noscript><p class="note">Playing in the browser needs JavaScript. The screenshots above show the same game.</p></noscript>
+  <script type="module" src="play/play.js"></script>
 </section>
 
 <section id="program" class="wrap">

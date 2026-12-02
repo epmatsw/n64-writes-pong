@@ -1,8 +1,10 @@
 // site-build.ts: writes the project page (docs/index.html, served by GitHub Pages from /docs).
 //   bun tools/site-build.ts
-// One static page, no scripts, no external requests: the photos and screenshots are copied from
-// samples/ into docs/assets/, the program (samples/pong.c) is syntax-coloured here, and the prompt
-// is tools/gemma-pong-prompt.txt verbatim. The layout is docs/style.css.
+// One static page, no external requests: the photos and screenshots are copied from samples/ into
+// docs/assets/, the program (samples/pong.c) is syntax-coloured here, and the prompt is
+// tools/gemma-pong-prompt.txt verbatim. The layout is docs/style.css. The only script is the
+// "Play it" section's (docs/play/, built by tools/play-build.ts); it loads the emulator and the
+// ROM when Start is pressed, not before.
 import { mkdirSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
@@ -151,7 +153,7 @@ const html = `<!doctype html>
     </div>
   </div>
 </header>
-<nav aria-label="Sections"><div class="wrap"><a href="#run">The run</a><a href="#game">The game</a><a href="#program">The program</a><a href="#prompt">The prompt</a><a href="#how">How</a><a href="#tricks">Tricks</a><a href="#perf">Performance</a><a href="#limits">Limits</a><a href="#build">Build</a></div></nav>
+<nav aria-label="Sections"><div class="wrap"><a href="#run">The run</a><a href="#game">The game</a><a href="#play">Play</a><a href="#program">The program</a><a href="#prompt">The prompt</a><a href="#how">How</a><a href="#tricks">Tricks</a><a href="#perf">Performance</a><a href="#limits">Limits</a><a href="#build">Build</a></div></nav>
 <main id="main">
 <section class="wrap" aria-label="Key numbers">
   <dl class="facts">${facts.map(([v, l]) => `<div><dt>${esc(l)}</dt><dd>${esc(v)}</dd></div>`).join("")}</dl>
@@ -172,6 +174,28 @@ ${photos.map(p => `    <li><figure><img src="${p.src}" loading="lazy" width="120
 ${shots.map(s => `    <figure><img class="px" src="${s.src}" loading="lazy" width="640" height="480" alt="${esc(shotAlt[s.n])}"><figcaption>Frame ${s.n}</figcaption></figure>`).join("\n")}
   </div>
   <p class="note">A photo of the game on the real console will be added here.</p>
+</section>
+
+<section id="play" class="wrap">
+  <h2>Play it</h2>
+  <link rel="stylesheet" href="play/play.css">
+  <p>This is the ROM itself, the same 147 KB file as in the repository, running in your browser. The emulator is <a href="https://github.com/hulkholden/n64js">n64js</a>, a Nintendo 64 emulator written in JavaScript, with three small additions the ROM needs (<a href="${REPO}/blob/main/docs/play/README.md">listed here</a>). Nothing is downloaded until you press Start: then the emulator and the ROM, about 580 KB, from this site only. The game has no sound, no title screen and no end: you are the left paddle and the score just keeps counting.</p>
+  <div class="player" id="player" data-state="idle">
+    <div class="screen">
+      <canvas width="320" height="240" tabindex="0" role="application" aria-label="Pong, running in an emulator. Arrow Up and Arrow Down move the left paddle."></canvas>
+      <div class="overlay"><button type="button" class="start">Start the game</button><p></p></div>
+    </div>
+    <div class="pad">
+      <button type="button" class="hold" data-button="UP" aria-label="Up: hold to move the paddle up" disabled>&#9650; Up</button>
+      <button type="button" class="hold" data-button="DOWN" aria-label="Down: hold to move the paddle down" disabled>&#9660; Down</button>
+      <button type="button" class="pause ghost" aria-pressed="false" disabled>Pause</button>
+      <button type="button" class="reset ghost" disabled>Reset</button>
+    </div>
+    <p class="status" role="status" aria-live="polite"></p>
+  </div>
+  <p class="keys"><kbd>&uarr;</kbd> <kbd>&darr;</kbd> or <kbd>W</kbd> <kbd>S</kbd> are the D-pad (click the game first), <kbd>P</kbd> pauses. A gamepad's D-pad or left stick works too, and the Up and Down buttons are for touch screens.</p>
+  <noscript><p class="note">Playing in the browser needs JavaScript. The screenshots above show the same game.</p></noscript>
+  <script type="module" src="play/play.js"></script>
 </section>
 
 <section id="program" class="wrap">

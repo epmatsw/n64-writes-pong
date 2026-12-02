@@ -1,0 +1,23 @@
+/* The "Play it" section (docs/play/play.js). */
+#play h2::before { background: var(--y); }
+.player { margin-top: 18px; max-width: 966px; }
+.player .screen { position: relative; width: 320px; max-width: 100%; aspect-ratio: 4 / 3; background: #000; box-shadow: 0 0 0 3px #000, 0 0 0 4px var(--line); }
+.player canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; image-rendering: crisp-edges; image-rendering: pixelated; background: #000 center / 100% 100% no-repeat; }
+.player[data-state="idle"] canvas, .player[data-state="loading"] canvas, .player[data-state="error"] canvas { background-image: url(../assets/pong-frame120.png); opacity: .45; }
+.player canvas:focus-visible { outline: 3px solid var(--y); outline-offset: 3px; }
+.player .overlay { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 12px; text-align: center; }
+.player .overlay[hidden] { display: none; }
+.player .overlay p { margin: 0; max-width: 30em; font: 700 14px/1.4 var(--mono); color: #fff; text-shadow: 1px 1px 0 #000; }
+.player button { font: 700 15px/1 var(--mono); color: #111; background: var(--y); border: 0; border-radius: 0; padding: 13px 16px; box-shadow: 4px 4px 0 #000; cursor: pointer; touch-action: manipulation; }
+.player button:hover { background: #fff; }
+.player button:disabled { background: var(--line); color: var(--dim); cursor: default; }
+.player .pad { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; align-items: stretch; }
+.player .pad button { min-width: 64px; min-height: 52px; }
+.player .pad .hold { flex: 1 1 110px; max-width: 220px; min-height: 64px; font-size: 17px; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.player .pad .hold.down { background: #fff; box-shadow: 1px 1px 0 #000; transform: translate(3px, 3px); }
+.player .pad .ghost { background: transparent; color: var(--ink); border: 2px solid var(--ink); box-shadow: none; }
+.player .pad .ghost:hover { background: var(--ink); color: #000; }
+.player .pad .ghost:disabled { background: transparent; border-color: var(--line); color: var(--line); }
+.player .status { min-height: 1.6em; margin: 12px 0 0; font: 14.5px/1.6 var(--sans); color: var(--dim); }
+.keys { font-size: 15px; color: var(--dim); }
+.keys kbd { font: 700 13px/1 var(--mono); color: #fff; background: var(--panel); border: 1px solid var(--line); border-bottom-width: 3px; padding: 2px 6px; white-space: nowrap; }
