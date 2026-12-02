@@ -11,6 +11,11 @@ const out = join(root, "docs"), assets = join(out, "assets");
 mkdirSync(assets, { recursive: true });
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const REPO = "https://github.com/epmatsw/n64-writes-pong";
+// the page's public address: link previews need absolute URLs (the card is made by tools/og-build.ts)
+const SITE = "https://epmatsw.github.io/n64-writes-pong/";
+const TITLE = "A Nintendo 64 wrote its own game";
+const DESC = "Gemma-4-E2B ran on a stock Nintendo 64 and wrote the C source of Pong in 16 hours. To our knowledge, the first N64 game written by an N64.";
+const OG_ALT = "A Nintendo 64 wrote its own game. A photo of the TV reading DONE, SAVED TO SD CARD beside a frame of the Pong game it wrote. Gemma-4-E2B, stock N64, 16 hours, 1,094 tokens.";
 
 const copy = (from: string, to: string) => { copyFileSync(join(root, from), join(assets, to)); return "assets/" + to; };
 const photos = [
@@ -108,8 +113,28 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>A Nintendo 64 writes its own game</title>
-<meta name="description" content="Gemma-4-E2B, running entirely on a stock Nintendo 64 with an Expansion Pak, wrote the C source of a Pong game in 16 hours.">
+<title>${TITLE}</title>
+<meta name="description" content="${esc(DESC)}">
+<link rel="canonical" href="${SITE}">
+<meta name="theme-color" content="#1b1570">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="favicon.png" type="image/png" sizes="32x32">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="n64-llm">
+<meta property="og:title" content="${TITLE}">
+<meta property="og:description" content="${esc(DESC)}">
+<meta property="og:url" content="${SITE}">
+<meta property="og:image" content="${SITE}assets/og.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="${esc(OG_ALT)}">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="${TITLE}">
+<meta name="twitter:description" content="${esc(DESC)}">
+<meta name="twitter:image" content="${SITE}assets/og.png">
+<meta name="twitter:image:alt" content="${esc(OG_ALT)}">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>

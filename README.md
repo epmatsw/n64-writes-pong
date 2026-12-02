@@ -574,7 +574,7 @@ setting) for checking another console and cartridge: `make -C src/pitiming`.
 | `src/pitiming/` | cartridge-bus timing sweep and soak ROMs |
 | `tools/` | exporters (`gemma-export.ts`, `gemma-mtp-export.ts`, `gguf.ts`), `gemma-decode.ts`, `gemma-judge.ts` with `game-host/`, `gemma-hashes.ts`, `game-build.ts`, `sd-image.ts`, `gemma-ref.ts` (tokenizes the prompt with llama.cpp), `agent-cli/` (build, run, gates) |
 | `docs/engine.md` | the model, the memory map and the RSP kernels' integer arithmetic |
-| `docs/index.html` | the project page (GitHub Pages), written by `tools/site-build.ts` |
+| `docs/index.html` | the project page (GitHub Pages), written by `tools/site-build.ts`; its link-preview card and icons by `tools/og-build.ts` |
 | `samples/` | what the console wrote, the game ROM, photos and screenshots |
 | `emu/` | the gopher64 patch |
 
