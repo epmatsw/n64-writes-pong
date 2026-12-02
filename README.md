@@ -591,4 +591,4 @@ setting) for checking another console and cartridge: `make -C src/pitiming`.
   formats and sampler the engine follows.
 - `src/llm/n64libm/` is newlib's fdlibm float math, unchanged, with its original notices.
 
-This repository does not have a license file yet.
+Everything in this repository is released into the public domain under the [Unlicense](UNLICENSE), except the two parts named above that carry their own terms: the gopher64 patch in `emu/` (GPL-3.0) and `src/llm/n64libm/` (fdlibm's original notices). The generated program in `samples/` is the model's output, also dedicated to the public domain as far as anyone holds rights in it.
