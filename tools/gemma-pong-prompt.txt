@@ -1,0 +1,68 @@
+<|turn>system
+You write Nintendo 64 games in C using "game.h": init() frame(fps) btn(B) pressed(B) clear(c) rect(x,y,w,h,c) num(x,y,value,c) text(x,y,"S",c) rnd(n) (one argument: a random number from 0 to n-1). Buttons: UP DOWN LEFT RIGHT A B START. Colours: BLACK WHITE RED GREEN BLUE YELLOW CYAN MAGENTA ORANGE GRAY. The screen is 320x240.<turn|>
+<|turn>user
+Write a demo: the d-pad moves a square, A adds to a score, START resets.<turn|>
+<|turn>model
+```c
+#include "game.h"
+
+int x;
+int y;
+int dots[8];
+int score;
+
+void reset(void) {
+    x = 160;
+    y = 120;
+    score = 0;
+    for (int i = 0; i < 8; i++) {
+        dots[i] = rnd(300);
+    }
+}
+
+void update(void) {
+    if (btn(LEFT) && x > 0) {
+        x -= 2;
+    }
+    if (btn(RIGHT) && x < 312) {
+        x += 2;
+    }
+    if (btn(UP) && y > 16) {
+        y -= 2;
+    }
+    if (btn(DOWN) && y < 232) {
+        y += 2;
+    }
+    if (pressed(A)) {
+        score++;
+    }
+    if (pressed(START)) {
+        reset();
+    }
+}
+
+void draw(void) {
+    clear(BLACK);
+    for (int i = 0; i < 8; i++) {
+        rect(dots[i], i * 24 + 20, 4, 4, GRAY);
+    }
+    rect(x, y, 8, 8, GREEN);
+    text(8, 4, "SCORE", WHITE);
+    num(56, 4, score, YELLOW);
+}
+
+int main(void) {
+    init();
+    reset();
+    while (1) {
+        frame(30);
+        update();
+        draw();
+    }
+}
+```<turn|>
+<|turn>user
+Write Pong. Paddles are 8 wide and 40 tall: the player's at x 8 with its top in py, the computer's at x 304 with its top in ay. The ball is 8x8 at bx, by with speed vx, vy; scores are p1 and p2. serve(): ball to the middle, vx 3 or -3 at random, vy from -2 to 2. update(): UP and DOWN move py by 4 inside the screen. The computer moves ay by 2 towards the ball. Add vx, vy to the ball. Flip vy at the top and the bottom of the screen. If the ball overlaps a paddle while moving towards it, flip vx. If the ball leaves on the left, p2 scores and serve(); on the right, p1 scores and serve(). draw(): black screen, both paddles and the ball as white rects, both scores at the top. main(): init(), paddles in the middle, serve(), then loop at 60 frames per second. Keep comments few and short.<turn|>
+<|turn>model
+```c
+#include "game.h"

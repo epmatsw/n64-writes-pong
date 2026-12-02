@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A Nintendo 64 writes its own game</title>
+<meta name="description" content="Gemma-4-E2B, running entirely on a stock Nintendo 64 with an Expansion Pak, wrote the C source of a Pong game in 16 hours.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="hero">
+  <div class="wrap">
+    <p class="kicker"><span class="dot r"></span><span class="dot g"></span><span class="dot b"></span><span class="dot y"></span> n64-llm</p>
+    <h1>A Nintendo 64 wrote this&nbsp;game.</h1>
+    <p class="lede">Gemma-4-E2B, all 35 layers, ran on a stock Nintendo 64 with an Expansion Pak and a flash cartridge. Untethered, in 16 hours, it wrote the C source of Pong. To our knowledge it is the first N64 game written by an N64.</p>
+    <p class="cta"><a class="btn" href="https://github.com/epmatsw/n64-writes-pong">Source and build instructions</a> <a class="btn ghost" href="#program">Read the program</a></p>
+    <div class="heroimgs">
+      <figure><img src="assets/run-5-done.jpg" width="1200" height="675" alt="TV screen with large text: DONE, SAVED TO, SD CARD, DIV P0, then the last lines of the program and the line 1094 tok 209 pass 16:00:30."><figcaption>The TV at the end of the run</figcaption></figure>
+      <figure><img class="px" src="assets/pong-frame400.png" width="640" height="480" alt="Pong: scores P1 0 and P2 3, the ball near the computer's paddle on the right."><figcaption>The game it wrote (emulator screenshot)</figcaption></figure>
+    </div>
+  </div>
+</header>
+<nav aria-label="Sections"><div class="wrap"><a href="#run">The run</a><a href="#game">The game</a><a href="#program">The program</a><a href="#prompt">The prompt</a><a href="#how">How</a><a href="#tricks">Tricks</a><a href="#perf">Performance</a><a href="#limits">Limits</a><a href="#build">Build</a></div></nav>
+<main id="main">
+<section class="wrap" aria-label="Key numbers">
+  <dl class="facts"><div><dt>on the console's clock</dt><dd>16:00:30</dd></div><div><dt>tokens written</dt><dd>1,094</dd></div><div><dt>passes over 2 GB of weights</dt><dd>209</dd></div><div><dt>tokens per pass</dt><dd>5.23</dd></div><div><dt>checkpoints, 0 SD errors</dt><dd>29</dd></div><div><dt>of RAM</dt><dd>8 MB</dd></div></dl>
+</section>
+
+<section id="run" class="wrap">
+  <h2>The run</h2>
+  <p>An NTSC Nintendo 64, an Expansion Pak and a SummerCart64 with a microSD card. No PC attached: the ROM read the model from the card and wrote its output back to it. These are phone photos of the TV, straightened and cropped to the screen; small black boxes cover things that stood in front of it. The red <code>DIV P0</code> is the divergence alarm; see <a href="#limits">the limits</a>.</p>
+  <ol class="timeline">
+    <li><figure><img src="assets/run-1-prompt.jpg" loading="lazy" width="1200" height="675" alt="TV screen with large text: PROMPT, 636/794, ETA 0.2H, DIV P0, then small boot log lines about the cache and a checkpoint line."><figcaption><strong>Reading the prompt.</strong> Token 636 of 794. The console evaluates its own prompt, 12 tokens per pass over layers 0-14.</figcaption></figure></li>
+    <li><figure><img src="assets/run-2-first-code.jpg" loading="lazy" width="1200" height="675" alt="TV screen with large text: TOK 56, PASS 15, ETA about 17.3H, DIV P0, then the first lines of C: includes and defines for the paddle and ball sizes."><figcaption><strong>First code.</strong> 2 hours 23 minutes in: 56 tokens, pass 15. The #defines appear.</figcaption></figure></li>
+    <li><figure><img src="assets/run-3-mid.jpg" loading="lazy" width="1200" height="675" alt="TV screen in a dark room with large text: TOK 352, PASS 73, ETA about 9.3H, DIV P0, then C code moving the player paddle with btn(DOWN)."><figcaption><strong>Overnight.</strong> Token 352, pass 73: the player's paddle is being written.</figcaption></figure></li>
+    <li><figure><img src="assets/run-4-late.jpg" loading="lazy" width="1200" height="662" alt="TV screen with large text: TOK 718, PASS 136, ETA about 3.7H, DIV P0, then C code for the paddle collision on the right side."><figcaption><strong>Collisions.</strong> Token 718, pass 136, checkpoint 20: the computer's paddle collision.</figcaption></figure></li>
+    <li><figure><img src="assets/run-5-done.jpg" loading="lazy" width="1200" height="675" alt="TV screen with large text: DONE, SAVED TO, SD CARD, DIV P0, then the last lines of the program and the line 1094 tok 209 pass 16:00:30."><figcaption><strong>Done.</strong> 1,094 tokens, 209 passes, 16:00:30. The program is on the SD card.</figcaption></figure></li>
+  </ol>
+</section>
+
+<section id="game" class="wrap">
+  <h2>The game</h2>
+  <p>Emulator screenshots (gopher64) of the program the console wrote, taken from the ROM's own framebuffer and scaled 2x. Nobody is holding the controller, so the left paddle stays put while the computer's paddle follows the ball. The 147 KB ROM is in the repository.</p>
+  <div class="shots">
+    <figure><img class="px" src="assets/pong-frame120.png" loading="lazy" width="640" height="480" alt="Pong on a black screen: scores at the top left, a white paddle at each side and a small white ball."><figcaption>Frame 120</figcaption></figure>
+    <figure><img class="px" src="assets/pong-frame400.png" loading="lazy" width="640" height="480" alt="Pong: scores P1 0 and P2 3, the ball near the computer's paddle on the right."><figcaption>Frame 400</figcaption></figure>
+    <figure><img class="px" src="assets/pong-frame700.png" loading="lazy" width="640" height="480" alt="Pong, later in the same game: two paddles, the ball in flight and the scores at the top left."><figcaption>Frame 700</figcaption></figure>
+    <figure><img class="px" src="assets/pong-frame1000.png" loading="lazy" width="640" height="480" alt="Pong: scores P1 1 and P2 7."><figcaption>Frame 1000</figcaption></figure>
+  </div>
+  <p class="note">A photo of the game on the real console will be added here.</p>
+</section>
+
+<section id="program" class="wrap">
+  <h2>The program</h2>
+  <p>2,666 bytes, exactly as the console wrote it. The first line is the end of the prompt; everything after it is the model's. An automated judge runs it against scripted controllers and looks only at what it draws: it compiles, runs, has a ball that bounces, a paddle that follows UP and DOWN, a paddle that moves by itself, scores that go up, and a tracking player returns the ball.</p>
+  <pre class="code" tabindex="0" aria-label="pong.c, the generated C program"><code><span class="p">#include &quot;game.h&quot;</span>
+<span class="p">#include &lt;stdlib.h&gt;</span>
+<span class="p">#include &lt;time.h&gt;</span>
+
+<span class="c">// Game constants</span>
+<span class="p">#define PADDLE_WIDTH 8</span>
+<span class="p">#define PADDLE_HEIGHT 40</span>
+<span class="p">#define BALL_SIZE 8</span>
+<span class="p">#define SCREEN_WIDTH 320</span>
+<span class="p">#define SCREEN_HEIGHT 240</span>
+
+<span class="c">// Game state variables</span>
+<span class="k">int</span> p1_y, p2_y;
+<span class="k">int</span> ball_x, ball_y, ball_vx, ball_vy;
+<span class="k">int</span> p1_score, p2_score;
+
+<span class="k">void</span> serve(<span class="k">void</span>) {
+    ball_x = SCREEN_WIDTH / <span class="n">2</span> - BALL_SIZE / <span class="n">2</span>;
+    ball_y = SCREEN_HEIGHT / <span class="n">2</span> - BALL_SIZE / <span class="n">2</span>;
+    ball_vx = (rand() % <span class="n">2</span> == <span class="n">0</span>) ? <span class="n">3</span> : -<span class="n">3</span>;
+    ball_vy = (rand() % <span class="n">5</span>) - <span class="n">2</span>; <span class="c">// -2, -1, 0, 1, 2</span>
+}
+
+<span class="k">void</span> update(<span class="k">void</span>) {
+    <span class="c">// Player 1 movement (Up/Down)</span>
+    <span class="k">if</span> (<span class="a">btn</span>(<span class="n">UP</span>)) {
+        p1_y -= <span class="n">4</span>;
+        <span class="k">if</span> (p1_y &lt; <span class="n">0</span>) p1_y = <span class="n">0</span>;
+    }
+    <span class="k">if</span> (<span class="a">btn</span>(<span class="n">DOWN</span>)) {
+        p1_y += <span class="n">4</span>;
+        <span class="k">if</span> (p1_y + PADDLE_HEIGHT &gt; SCREEN_HEIGHT) p1_y = SCREEN_HEIGHT - PADDLE_HEIGHT;
+    }
+
+    <span class="c">// Computer movement (Paddle 2)</span>
+    <span class="c">// Simple AI: move towards the ball's y position</span>
+    <span class="k">if</span> (p2_y + PADDLE_HEIGHT / <span class="n">2</span> &lt; ball_y) {
+        p2_y += <span class="n">2</span>;
+    } <span class="k">else</span> <span class="k">if</span> (p2_y + PADDLE_HEIGHT / <span class="n">2</span> &gt; ball_y) {
+        p2_y -= <span class="n">2</span>;
+    }
+
+    <span class="c">// Ball movement</span>
+    ball_x += ball_vx;
+    ball_y += ball_vy;
+
+    <span class="c">// Wall collision (Top/Bottom)</span>
+    <span class="k">if</span> (ball_y - BALL_SIZE / <span class="n">2</span> &lt; <span class="n">0</span> || ball_y + BALL_SIZE / <span class="n">2</span> &gt; SCREEN_HEIGHT) {
+        ball_vy *= -<span class="n">1</span>;
+    }
+
+    <span class="c">// Paddle collision (Player 1 - Left side)</span>
+    <span class="k">if</span> (ball_x - BALL_SIZE / <span class="n">2</span> &lt; <span class="n">8</span> + PADDLE_WIDTH &amp;&amp; ball_x - BALL_SIZE / <span class="n">2</span> &gt; <span class="n">8</span>) {
+        <span class="k">if</span> (ball_y + BALL_SIZE / <span class="n">2</span> &gt; p1_y &amp;&amp; ball_y - BALL_SIZE / <span class="n">2</span> &lt; p1_y + PADDLE_HEIGHT) {
+            ball_vx *= -<span class="n">1</span>;
+        }
+    }
+
+    <span class="c">// Paddle collision (Computer - Right side)</span>
+    <span class="k">if</span> (ball_x + BALL_SIZE / <span class="n">2</span> &gt; <span class="n">304</span> - PADDLE_WIDTH &amp;&amp; ball_x + BALL_SIZE / <span class="n">2</span> &lt; <span class="n">304</span>) {
+        <span class="k">if</span> (ball_y + BALL_SIZE / <span class="n">2</span> &gt; p2_y &amp;&amp; ball_y - BALL_SIZE / <span class="n">2</span> &lt; p2_y + PADDLE_HEIGHT) {
+            ball_vx *= -<span class="n">1</span>;
+        }
+    }
+
+    <span class="c">// Scoring (Left/Right walls)</span>
+    <span class="k">if</span> (ball_x &lt; <span class="n">0</span>) {
+        p2_score++;
+        serve();
+    } <span class="k">else</span> <span class="k">if</span> (ball_x &gt; SCREEN_WIDTH) {
+        p1_score++;
+        serve();
+    }
+}
+
+<span class="k">void</span> draw(<span class="k">void</span>) {
+    <span class="a">clear</span>(<span class="n">BLACK</span>);
+
+    <span class="c">// Draw Paddles (White)</span>
+    <span class="a">rect</span>(<span class="n">8</span>, p1_y, PADDLE_WIDTH, PADDLE_HEIGHT, <span class="n">WHITE</span>); <span class="c">// Player 1</span>
+    <span class="a">rect</span>(<span class="n">304</span>, p2_y, PADDLE_WIDTH, PADDLE_HEIGHT, <span class="n">WHITE</span>); <span class="c">// Computer</span>
+
+    <span class="c">// Draw Ball (White)</span>
+    <span class="a">rect</span>(ball_x, ball_y, BALL_SIZE, BALL_SIZE, <span class="n">WHITE</span>);
+
+    <span class="c">// Draw Scores (Yellow)</span>
+    <span class="a">text</span>(<span class="n">10</span>, <span class="n">10</span>, <span class="s">&quot;P1: &quot;</span>, <span class="n">WHITE</span>);
+    <span class="a">num</span>(<span class="n">60</span>, <span class="n">10</span>, p1_score, <span class="n">YELLOW</span>);
+
+    <span class="a">text</span>(<span class="n">10</span>, <span class="n">30</span>, <span class="s">&quot;P2: &quot;</span>, <span class="n">WHITE</span>);
+    <span class="a">num</span>(<span class="n">60</span>, <span class="n">30</span>, p2_score, <span class="n">YELLOW</span>);
+}
+
+<span class="k">int</span> main(<span class="k">void</span>) {
+    <span class="a">init</span>();
+    srand(time(<span class="n">NULL</span>));
+
+    <span class="c">// Initial paddle positions</span>
+    p1_y = SCREEN_HEIGHT / <span class="n">2</span> - PADDLE_HEIGHT / <span class="n">2</span>;
+    p2_y = SCREEN_HEIGHT / <span class="n">2</span> - PADDLE_HEIGHT / <span class="n">2</span>;
+
+    serve();
+
+    <span class="k">while</span> (<span class="n">1</span>) {
+        <span class="a">frame</span>(<span class="n">60</span>);
+        update();
+        draw();
+    }
+}
+</code></pre>
+</section>
+
+<section id="prompt" class="wrap">
+  <h2>The prompt</h2>
+  <p>The exact prompt, byte for byte: 794 tokens with the <code>&lt;bos&gt;</code> token the tokenizer puts in front. <code>&lt;|turn&gt;</code> and <code>&lt;turn|&gt;</code> are Gemma's turn-marker tokens, shown as their literal text. It ends with a newline after <code>#include "game.h"</code>, so the model continues a C file whose first line is given.</p>
+  <pre class="code prompt" tabindex="0" aria-label="The prompt given to the model"><code><span class="tk">&lt;|turn&gt;</span>system
+You write Nintendo 64 games in C using &quot;game.h&quot;: init() frame(fps) btn(B) pressed(B) clear(c) rect(x,y,w,h,c) num(x,y,value,c) text(x,y,&quot;S&quot;,c) rnd(n) (one argument: a random number from 0 to n-1). Buttons: UP DOWN LEFT RIGHT A B START. Colours: BLACK WHITE RED GREEN BLUE YELLOW CYAN MAGENTA ORANGE GRAY. The screen is 320x240.<span class="tk">&lt;turn|&gt;</span>
+<span class="tk">&lt;|turn&gt;</span>user
+Write a demo: the d-pad moves a square, A adds to a score, START resets.<span class="tk">&lt;turn|&gt;</span>
+<span class="tk">&lt;|turn&gt;</span>model
+```c
+#include &quot;game.h&quot;
+
+int x;
+int y;
+int dots[8];
+int score;
+
+void reset(void) {
+    x = 160;
+    y = 120;
+    score = 0;
+    for (int i = 0; i &lt; 8; i++) {
+        dots[i] = rnd(300);
+    }
+}
+
+void update(void) {
+    if (btn(LEFT) &amp;&amp; x &gt; 0) {
+        x -= 2;
+    }
+    if (btn(RIGHT) &amp;&amp; x &lt; 312) {
+        x += 2;
+    }
+    if (btn(UP) &amp;&amp; y &gt; 16) {
+        y -= 2;
+    }
+    if (btn(DOWN) &amp;&amp; y &lt; 232) {
+        y += 2;
+    }
+    if (pressed(A)) {
+        score++;
+    }
+    if (pressed(START)) {
+        reset();
+    }
+}
+
+void draw(void) {
+    clear(BLACK);
+    for (int i = 0; i &lt; 8; i++) {
+        rect(dots[i], i * 24 + 20, 4, 4, GRAY);
+    }
+    rect(x, y, 8, 8, GREEN);
+    text(8, 4, &quot;SCORE&quot;, WHITE);
+    num(56, 4, score, YELLOW);
+}
+
+int main(void) {
+    init();
+    reset();
+    while (1) {
+        frame(30);
+        update();
+        draw();
+    }
+}
+```<span class="tk">&lt;turn|&gt;</span>
+<span class="tk">&lt;|turn&gt;</span>user
+Write Pong. Paddles are 8 wide and 40 tall: the player's at x 8 with its top in py, the computer's at x 304 with its top in ay. The ball is 8x8 at bx, by with speed vx, vy; scores are p1 and p2. serve(): ball to the middle, vx 3 or -3 at random, vy from -2 to 2. update(): UP and DOWN move py by 4 inside the screen. The computer moves ay by 2 towards the ball. Add vx, vy to the ball. Flip vy at the top and the bottom of the screen. If the ball overlaps a paddle while moving towards it, flip vx. If the ball leaves on the left, p2 scores and serve(); on the right, p1 scores and serve(). draw(): black screen, both paddles and the ball as white rects, both scores at the top. main(): init(), paddles in the middle, serve(), then loop at 60 frames per second. Keep comments few and short.<span class="tk">&lt;turn|&gt;</span>
+<span class="tk">&lt;|turn&gt;</span>model
+```c
+#include &quot;game.h&quot;
+</code></pre>
+  <p>Sampling: seed 10, temperature 0.7, top-k 40, top-p 0.9, min-p 0.05, over a vocabulary of 2,436 tokens.</p>
+</section>
+
+<section id="how" class="wrap">
+  <h2>How it fits</h2>
+  <div class="cols">
+    <div><h3>The machine</h3><ul>
+      <li><strong>CPU</strong> VR4300, 93.75 MHz</li>
+      <li><strong>RSP</strong> 62.5 MHz, 8 lanes of 16-bit SIMD, 4 KB of code and 4 KB of data memory</li>
+      <li><strong>RAM</strong> 8 MB with the Expansion Pak</li>
+      <li><strong>Cartridge</strong> SummerCart64: 64 MB of SDRAM and a microSD slot</li></ul></div>
+    <div><h3>The model</h3><ul>
+      <li>Gemma-4-E2B-it, 35 layers of width 1,536</li>
+      <li>2.0 GB at 8 bits per weight: 250 times the console's RAM</li>
+      <li>Every pass reads the weights from the SD card again</li>
+      <li>The prompt is evaluated on the console too</li></ul></div>
+  </div>
+  <p class="path" role="img" aria-label="Data path: microSD at 22.3 mebibytes per second into a 16 megabyte ring in cart SDRAM, then over the cartridge bus at 14.7 megabytes per second into three 48 kilobyte buffers in RDRAM, then into the RSP's 4 kilobytes of data memory.">
+    <span>microSD</span><i>22.3 MiB/s</i><span>16 MB ring<br>cart SDRAM</span><i>14.7 MB/s</i><span>3 x 48 KB<br>RDRAM</span><i>RSP DMA</i><span>4 KB<br>DMEM</span></p>
+  <p><strong>The rule:</strong> all working memory (activations, the 7.1 MB KV cache, scratch, the framebuffer) is in the console's own 8 MB. Cart SDRAM holds only read-only data from the card and, for a moment, the staging copy of a checkpoint. The cartridge is storage, not extra RAM.</p>
+</section>
+
+<section id="tricks" class="wrap">
+  <h2>Tricks</h2>
+  <ul class="cards">
+    <li><h3>Fixed-point matmul on the RSP</h3><p>The weights are llama.cpp's Q8_0, kept exactly: int8 in groups of 32 with a 16-bit float scale. The RSP's 8 lanes of 16-bit multiply-accumulate sum each group exactly in 48-bit accumulators and apply both scales as fixed-point factors. The whole microcode is 2,968 bytes of the RSP's 4,096.</p></li>
+    <li><h3>Attention on the RSP too</h3><p>Scores are int8 dot products of the query with cached keys; the weighted sum of 4-bit values is an exact integer sum. Only the softmax stays on the CPU.</p></li>
+    <li><h3>A weight stream that never stops</h3><p>SD reads fill a 16 MB ring in cart SDRAM ahead of the bus; bus DMAs fill three 48 KB stage buffers ahead of the RSP. The card, the bus and the RSP work at the same time instead of taking turns.</p></li>
+    <li><h3>SD commands from the bus interrupt</h3><p>The cartridge's command registers share the bus with the weight DMAs, so each step of an SD read is issued in the interrupt between two DMAs. The queue never pauses.</p></li>
+    <li><h3>Fast cartridge-bus timing</h3><p>LAT 04, PWD 05, PGS F, RLS 1: 14.7 MB/s against 5.25 at a ROM's standard timings, one step of margin below the fastest setting that read cleanly. Only DMA reads run fast.</p></li>
+    <li><h3>Draft and verify</h3><p>A pass over 2 GB costs about four minutes however many positions it carries. Gemma's own 4-layer MTP drafter guesses up to 11 tokens ahead and one pass checks them all; a draft is kept only if it is the token the model samples anyway.</p></li>
+    <li><h3>Batch slots borrowed from the cache</h3><p>The last 11 segments of the KV cache live in the batch buffers. Drafts per pass fall from 11 to 0 as the cache fills and takes the memory back: 2,112 positions instead of 1,584.</p></li>
+    <li><h3>K8/V4 cache, Hadamard-rotated</h3><p>Keys at 8 bits and values at 4, after the Walsh-Hadamard rotation llama.cpp uses so that 4-bit values lose little. 416 bytes per position in a local layer, 832 in a global one.</p></li>
+    <li><h3>A local window of 384</h3><p>Instead of the model's 512 for the 28 sliding-window layers, leaving more of the 8 MB for the positions the global layers must keep.</p></li>
+    <li><h3>A 2,436-token vocabulary</h3><p>Gemma's output head is 262,144 rows, about 400 MB more per pass. The exporter keeps the rows C programs for this API use. See the limits.</p></li>
+    <li><h3>A prelude that keeps programs short</h3><p>game.h: init, frame, btn, rect, text, num, clear and ten colours. Plumbing only, no game rules. A whole game is about 1,000 tokens.</p></li>
+    <li><h3>Checkpoints every 30 minutes</h3><p>The KV cache and run state (7.1 MB) go to one of two slots on the SD card, header last, then are read back and compared. After a power loss the same ROM resumes.</p></li>
+    <li><h3>A divergence alarm</h3><p>The ROM carries a PC run's hash of every prompt pass and token and shows whether its own match. The table is compared, never used.</p></li>
+    <li><h3>A bit-exact PC build</h3><p>The same C file builds for a PC with the console C library's float math and the RSP's integers in C. In the emulator the two agree bit for bit, which is how everything above was tested first.</p></li>
+  </ul>
+</section>
+
+<section id="perf" class="wrap">
+  <h2>Performance</h2>
+  <p>Every number is labelled: <span class="tag m">MEASURED</span> on the console, <span class="tag e">EMULATED</span> in gopher64 with a timing model fitted to the hardware, or <span class="tag s">ESTIMATED</span> by the arithmetic shown.</p>
+  <div class="tablewrap" tabindex="0" role="region" aria-label="Performance table">
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">Value</th><th scope="col">Kind</th><th scope="col">How</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Whole run: 794-token prompt + 1,094 tokens</th><td>16:00:30</td><td><span class="tag m">MEASURED</span></td><td>console clock, in the output file</td></tr>
+      <tr><th scope="row">Tokens per generation pass</th><td>5.23</td><td><span class="tag m">MEASURED</span></td><td>1,094 / 209</td></tr>
+      <tr><th scope="row">Generation pass</th><td>246-249 s</td><td><span class="tag m">MEASURED</span></td><td>read off the elapsed time and pass counter in photos of the screen</td></tr>
+      <tr><th scope="row">Prompt pass (12 tokens, layers 0-14)</th><td>at most about 70 s</td><td><span class="tag m">MEASURED</span></td><td>from photos of the screen</td></tr>
+      <tr><th scope="row">Per generated token, whole run</th><td>about 53 s</td><td><span class="tag s">ESTIMATED</span></td><td>16:00:30 / 1,094</td></tr>
+      <tr><th scope="row">Read from the SD card over the run</th><td>about 423 GiB</td><td><span class="tag s">ESTIMATED</span></td><td>209 x 1,891.6 MiB + 67 x 571 MiB</td></tr>
+      <tr><th scope="row">Cartridge bus, fast timing</th><td>14.7 MB/s (5.25 standard)</td><td><span class="tag m">MEASURED</span></td><td>by the sweep ROM on a real console and SummerCart64, not during this run</td></tr>
+      <tr><th scope="row">SD card to cart SDRAM</th><td>22.3 MiB/s</td><td><span class="tag m">MEASURED</span></td><td>by a read test on a real SummerCart64, not during this run</td></tr>
+      <tr><th scope="row">Generation pass, no drafts</th><td>224 s</td><td><span class="tag e">EMULATED</span></td><td>gopher64 with a timing model fitted to the hardware</td></tr>
+      <tr><th scope="row">Generation pass, 11 drafts</th><td>260 s</td><td><span class="tag e">EMULATED</span></td><td>the same model</td></tr>
+      <tr><th scope="row">Prompt pass, 12 tokens</th><td>88-91 s</td><td><span class="tag e">EMULATED</span></td><td>about a quarter slower than the console</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="limits" class="wrap">
+  <h2>Honest limits</h2>
+  <ul class="limits">
+    <li><strong>The console's arithmetic was not bit-identical to the PC's.</strong> The alarm showed DIV P0: the first prompt pass already differed from the PC build and the emulator, and none of the 974 hashes matched. The cause is not known yet. The output is still a coherent program that compiles and passes the judge.</li>
+    <li><strong>The program is not the one predicted.</strong> The same seed on the PC build gives a different, 907-token program.</li>
+    <li><strong>The seed was chosen in advance.</strong> Seed 10 was picked from PC runs. This is one run of one seed, not a success rate.</li>
+    <li><strong>The vocabulary is masked.</strong> The model can only emit 2,436 of its 262,144 tokens: those seen in a corpus of game.h programs written by language models on a PC during development, plus every printable ASCII character.</li>
+    <li><strong>The prompt does a lot.</strong> It gives the API, a complete worked example and a design for Pong. The model wrote the code; it did not design the game.</li>
+    <li><strong>The console wrote the source, not the ROM.</strong> game.h is part of the repository and the program was compiled on a PC.</li>
+    <li><strong>The bus timing is specific to this hardware.</strong> It was found by sweeping one console and one cartridge.</li>
+  </ul>
+</section>
+
+<section id="build" class="wrap">
+  <h2>Build it</h2>
+  <p>The <a href="https://github.com/epmatsw/n64-writes-pong#build-and-run">README</a> has the exact commands: export the weights from the GGUF, build the ROM (it reproduces the one that ran, hash for hash), copy four files to an SD card, run it, and build the game from what the console wrote. <a href="https://github.com/epmatsw/n64-writes-pong/blob/main/docs/engine.md">docs/engine.md</a> has the forward pass, the memory map and the RSP kernels' integer arithmetic.</p>
+</section>
+</main>
+<footer><div class="wrap"><p>Built on <a href="https://github.com/DragonMinded/libdragon">libdragon</a>, tested in <a href="https://github.com/gopher64/gopher64">gopher64</a>, run on a <a href="https://summercart64.dev">SummerCart64</a>. Gemma is Google's; its weights are not in the repository. Not affiliated with Nintendo or Google.</p></div></footer>
+</body>
+</html>

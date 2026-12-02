@@ -1,0 +1,4 @@
+[submodule "sdk/libdragon"]
+	path = sdk/libdragon
+	url = https://github.com/DragonMinded/libdragon.git
+	branch = preview

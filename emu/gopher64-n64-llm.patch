@@ -1,0 +1,620 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 90adc2b..6ae7d57 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -2385,7 +2385,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "gopher64"
+-version = "1.2.0"
++version = "1.2.1"
+ dependencies = [
+  "bindgen 0.73.2",
+  "cc",
+diff --git a/src/device.rs b/src/device.rs
+index cd0f825..86c239a 100644
+--- a/src/device.rs
++++ b/src/device.rs
+@@ -30,6 +30,7 @@ pub mod cpu_instructions;
+ pub mod events;
+ pub mod exceptions;
+ pub mod fpu_instructions;
++pub mod hw_timing;
+ pub mod is_viewer;
+ pub mod memory;
+ pub mod mi;
+@@ -137,6 +138,14 @@ fn set_rng() -> rand::rngs::Xoshiro256PlusPlus {
+ 
+ fn init_rng_rtc(device: &mut Device) {
+     let mut rng_seed = set_rng().next_u64();
++    // n64-llm: a fixed seed for the PI/SI interrupt-time jitter makes runs bit-reproducible
++    if device.netplay.is_none()
++        && let Some(seed) = std::env::var("GOPHER64_RNG_SEED")
++            .ok()
++            .and_then(|v| v.parse::<u64>().ok())
++    {
++        rng_seed = seed;
++    }
+     if let Some(netplay) = &mut device.netplay {
+         if netplay.player_number == 0 {
+             netplay::send_rng(netplay, rng_seed);
+diff --git a/src/device/cart.rs b/src/device/cart.rs
+index 69b06cd..7678bb0 100644
+--- a/src/device/cart.rs
++++ b/src/device/cart.rs
+@@ -5,6 +5,7 @@ use crate::{device, ui};
+ 
+ pub mod rom;
+ pub mod sc64;
++pub mod sd_image;
+ pub mod sram;
+ 
+ const JCMD_STATUS: u8 = 0x00;
+diff --git a/src/device/cart/sc64.rs b/src/device/cart/sc64.rs
+index 3f97169..2756870 100644
+--- a/src/device/cart/sc64.rs
++++ b/src/device/cart/sc64.rs
+@@ -54,7 +54,10 @@ pub fn read_regs(
+     }
+     let reg = (address & 0xFFFF) >> 2;
+     match reg as usize {
+-        SC64_SCR_REG | SC64_DATA0_REG | SC64_DATA1_REG => device.cart.sc64.regs[reg as usize],
++        SC64_SCR_REG => {
++            device.cart.sc64.regs[reg as usize] | device::hw_timing::sc64_busy(device)
++        }
++        SC64_DATA0_REG | SC64_DATA1_REG => device.cart.sc64.regs[reg as usize],
+         SC64_IDENTIFIER_REG => 0x53437632,
+         _ => panic!("unknown read reg {reg} address {address:#x}"),
+     }
+@@ -156,12 +159,62 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+                         // set sd sector
+                         device.cart.sc64.sector = device.cart.sc64.regs[SC64_DATA0_REG];
+                     }
++                    's' if device.ui.n64llm.sd_image.is_some() => {
++                        // n64-llm: read from the host image (u64 offsets: no 4 GiB wrap)
++                        let address = device.cart.sc64.regs[SC64_DATA0_REG] as u64 & 0x1FFFFFFF;
++                        let offset = device.cart.sc64.sector as u64 * 512;
++                        let length = device.cart.sc64.regs[SC64_DATA1_REG] as usize * 512;
++                        let mut data = vec![0u8; length];
++                        device
++                            .ui
++                            .n64llm
++                            .sd_image
++                            .as_ref()
++                            .unwrap()
++                            .read(offset, &mut data);
++                        device::hw_timing::sd_read(device, length);
++                        for (i, word) in data.chunks_exact(4).enumerate() {
++                            device::memory::data_write(
++                                device,
++                                address + (i * 4) as u64,
++                                u32::from_be_bytes(word.try_into().unwrap()),
++                                0xFFFFFFFF,
++                                None,
++                            );
++                        }
++                    }
++                    'S' if device.ui.n64llm.sd_image.is_some() => {
++                        // n64-llm: writes go to an in-memory overlay, never to the image file
++                        let address = device.cart.sc64.regs[SC64_DATA0_REG] as u64 & 0x1FFFFFFF;
++                        let offset = device.cart.sc64.sector as u64 * 512;
++                        let length = device.cart.sc64.regs[SC64_DATA1_REG] as usize * 512;
++                        let mut data = Vec::with_capacity(length);
++                        for i in (0..length).step_by(4) {
++                            data.extend_from_slice(
++                                &device::memory::data_read(
++                                    device,
++                                    address + i as u64,
++                                    device::memory::AccessSize::Word,
++                                    None,
++                                )
++                                .to_be_bytes(),
++                            );
++                        }
++                        device
++                            .ui
++                            .n64llm
++                            .sd_image
++                            .as_mut()
++                            .unwrap()
++                            .write(offset, &data);
++                    }
+                     's' => {
+                         format_sdcard(device);
+                         // read sd card
+                         let address = device.cart.sc64.regs[SC64_DATA0_REG] as u64 & 0x1FFFFFFF;
+                         let offset = (device.cart.sc64.sector * 512) as usize;
+                         let length = (device.cart.sc64.regs[SC64_DATA1_REG] * 512) as usize;
++                        device::hw_timing::sd_read(device, length);
+                         let mut i = 0;
+ 
+                         while i < length {
+diff --git a/src/device/cart/sd_image.rs b/src/device/cart/sd_image.rs
+new file mode 100644
+index 0000000..bcfaeb4
+--- /dev/null
++++ b/src/device/cart/sd_image.rs
+@@ -0,0 +1,88 @@
++// n64-llm patch: back the SummerCart64 SD card with a host image file of any size.
++//
++// Opt-in with `--sd-image PATH` (or GOPHER64_SD_IMAGE=PATH). Without it the stock behaviour is
++// unchanged: a blank 64 MiB FAT image kept as a save file.
++//
++// Reads use positioned reads (pread) straight from the file, so a multi-GB image costs no RAM and
++// no load time. Bytes past the end of the file read as zero.
++//
++// Writes never touch the file. They land in an in-memory overlay (per 512-byte sector), so the
++// running game reads back what it wrote, and everything is discarded when the emulator exits.
++// The image stays pristine and every run starts from the same bytes.
++//
++// GOPHER64_SD_WRITE=1 instead writes through to the file (pwrite, sector by sector as the SD_WRITE
++// commands arrive), so a ROM's writes survive a restart or a kill of the emulator: for testing
++// checkpoints and power loss. Use it on a copy (cp -c) of an image.
++use std::os::unix::fs::FileExt;
++
++const SECTOR: u64 = 512;
++
++pub struct SdImage {
++    file: std::fs::File,
++    len: u64,
++    overlay: rustc_hash::FxHashMap<u64, Box<[u8; SECTOR as usize]>>,
++    write_through: bool,
++}
++
++impl SdImage {
++    pub fn open(path: &std::path::Path) -> std::io::Result<SdImage> {
++        let write_through = std::env::var("GOPHER64_SD_WRITE").is_ok_and(|v| v == "1");
++        let file = std::fs::OpenOptions::new().read(true).write(write_through).open(path)?;
++        let len = file.metadata()?.len();
++        if write_through {
++            eprintln!("[INFO]: sd-image writes go to the file (GOPHER64_SD_WRITE=1)");
++        }
++        Ok(SdImage {
++            file,
++            len,
++            overlay: rustc_hash::FxHashMap::default(),
++            write_through,
++        })
++    }
++
++    pub fn len(&self) -> u64 {
++        self.len
++    }
++
++    /// Fill buf with the image bytes starting at byte offset (sector aligned).
++    pub fn read(&self, offset: u64, buf: &mut [u8]) {
++        buf.fill(0);
++        if offset < self.len {
++            let n = std::cmp::min(buf.len() as u64, self.len - offset) as usize;
++            let mut done = 0;
++            while done < n {
++                match self.file.read_at(&mut buf[done..n], offset + done as u64) {
++                    Ok(0) => break,
++                    Ok(k) => done += k,
++                    Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
++                    Err(e) => {
++                        eprintln!("sd-image read at {offset:#x}: {e}");
++                        break;
++                    }
++                }
++            }
++        }
++        if !self.overlay.is_empty() {
++            for (i, chunk) in buf.chunks_mut(SECTOR as usize).enumerate() {
++                if let Some(s) = self.overlay.get(&(offset / SECTOR + i as u64)) {
++                    chunk.copy_from_slice(&s[..chunk.len()]);
++                }
++            }
++        }
++    }
++
++    /// Record a write in the overlay (the file is never modified).
++    pub fn write(&mut self, offset: u64, data: &[u8]) {
++        if self.write_through {
++            if let Err(e) = self.file.write_all_at(data, offset) {
++                eprintln!("sd-image write at {offset:#x}: {e}");
++            }
++            return;
++        }
++        for (i, chunk) in data.chunks(SECTOR as usize).enumerate() {
++            let mut s = Box::new([0u8; SECTOR as usize]);
++            s[..chunk.len()].copy_from_slice(chunk);
++            self.overlay.insert(offset / SECTOR + i as u64, s);
++        }
++    }
++}
+diff --git a/src/device/hw_timing.rs b/src/device/hw_timing.rs
+new file mode 100644
+index 0000000..f71a176
+--- /dev/null
++++ b/src/device/hw_timing.rs
+@@ -0,0 +1,89 @@
++//! n64-llm: opt-in timing model calibrated on a real NTSC N64 + SummerCart64 (--hw-timing).
++//!
++//! Off by default: without it nothing here runs and timing is exactly upstream's.
++//!
++//! * PI DMA: on top of the BSD-register formula in `pi::calculate_cycles`, every 128-byte PI
++//!   buffer costs `pi_block` more RCP cycles (default 36: about +2.4% at the standard header
++//!   timings, fitted to a 137 MB SDRAM-to-RDRAM copy and to llm15q4's streamed tokens on hardware).
++//! * SC64 SD_READ: the command reports busy (SCR bit 31) for `sd_lat` plus the bytes at
++//!   `sd_rate` (defaults 400 us and 22310 KiB/s, measured: 137 MB in 6260 ms, 44064 KB in
++//!   1975 ms). The data itself still lands at once.
++//! * SD/PI contention: while a read is in flight, each PI DMA to or from the cartridge pushes its
++//!   end back by `sd_holdoff` times the DMA's duration (1 = the SC64's SDRAM arbiter holds the SD
++//!   DMA off for the whole N64 access, as its RTL reads; 0 = SD and PI overlap fully).
++//!
++//! Environment overrides: GOPHER64_HW_PI_BLOCK (RCP cycles per 128 bytes), GOPHER64_HW_SD_KBS,
++//! GOPHER64_HW_SD_LAT_US, GOPHER64_HW_SD_HOLDOFF.
++use crate::device;
++
++const CPU_HZ: f64 = 93_750_000.0;
++
++pub struct HwTiming {
++    pub pi_block: f64,
++    pub sd_rate: f64, // bytes per second
++    pub sd_lat: u64,  // CPU cycles
++    pub sd_holdoff: f64,
++    pub sd_busy_until: u64, // COUNT (CPU cycles) at which the current SD read is done
++}
++
++fn env_f64(name: &str, default: f64) -> f64 {
++    match std::env::var(name) {
++        Ok(v) if !v.is_empty() => v
++            .parse()
++            .unwrap_or_else(|_| panic!("{name}={v}: not a number")),
++        _ => default,
++    }
++}
++
++impl HwTiming {
++    pub fn from_env() -> HwTiming {
++        HwTiming {
++            pi_block: env_f64("GOPHER64_HW_PI_BLOCK", 36.0),
++            sd_rate: env_f64("GOPHER64_HW_SD_KBS", 22310.0) * 1024.0,
++            sd_lat: (env_f64("GOPHER64_HW_SD_LAT_US", 400.0) * CPU_HZ / 1e6) as u64,
++            sd_holdoff: env_f64("GOPHER64_HW_SD_HOLDOFF", 1.0),
++            sd_busy_until: 0,
++        }
++    }
++    pub fn describe(&self) -> String {
++        format!(
++            "pi_block={} RCP cycles/128 B, sd={} KiB/s + {} us/command, sd_holdoff={}",
++            self.pi_block,
++            self.sd_rate / 1024.0,
++            self.sd_lat as f64 * 1e6 / CPU_HZ,
++            self.sd_holdoff
++        )
++    }
++}
++
++/// A PI DMA of `length` bytes at `cart_addr` that upstream charges `cycles` (CPU cycles).
++pub fn pi_dma(device: &mut device::Device, cart_addr: u32, length: u32, cycles: u64) -> u64 {
++    let now = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG];
++    let Some(hw) = device.ui.n64llm.hw.as_mut() else {
++        return cycles;
++    };
++    let blocks = length.div_ceil(128) as f64;
++    let total = cycles + (hw.pi_block * blocks * 1.5) as u64; // RCP to CPU cycles
++    if (device::memory::MM_CART_ROM as u32..device::memory::MM_PIF_MEM as u32).contains(&cart_addr)
++        && hw.sd_busy_until > now
++    {
++        hw.sd_busy_until += (total as f64 * hw.sd_holdoff) as u64;
++    }
++    total
++}
++
++/// An SD_READ of `bytes` was just issued.
++pub fn sd_read(device: &mut device::Device, bytes: usize) {
++    let now = device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG];
++    if let Some(hw) = device.ui.n64llm.hw.as_mut() {
++        hw.sd_busy_until = now + hw.sd_lat + (bytes as f64 * CPU_HZ / hw.sd_rate) as u64;
++    }
++}
++
++/// SCR busy bit while an SD read is in flight.
++pub fn sc64_busy(device: &device::Device) -> u32 {
++    match device.ui.n64llm.hw.as_ref() {
++        Some(hw) if hw.sd_busy_until > device.cpu.cop0.regs[device::cop0::COP0_COUNT_REG] => 1 << 31,
++        _ => 0,
++    }
++}
+diff --git a/src/device/memory.rs b/src/device/memory.rs
+index 7e6498a..a413d36 100644
+--- a/src/device/memory.rs
++++ b/src/device/memory.rs
+@@ -175,7 +175,10 @@ pub fn init(device: &mut device::Device) {
+         } else if (MM_DOM2_ADDR2 >> 16..=(MM_DOM2_ADDR2 + 0xFFFFF) >> 16).contains(&i) {
+             device.memory.memory_map_read[i] = device::cart::sram::read_mem;
+             device.memory.memory_map_write[i] = device::cart::sram::write_mem;
+-        } else if device.cart.rom.len() <= MM_IS_VIEWER - MM_CART_ROM
++        } else if (device.cart.rom.len() <= MM_IS_VIEWER - MM_CART_ROM
++            // n64-llm --force-is-viewer: CPU reads/writes of 0x13FF0000-0x13FFFFFF hit the
++            // IS-Viewer buffer even on bigger ROMs. PI DMA is routed in pi.rs and still reads ROM.
++            || device.ui.n64llm.force_is_viewer)
+             && i >= MM_IS_VIEWER >> 16
+             && i <= (MM_IS_VIEWER + 0xFFFF) >> 16
+         {
+diff --git a/src/device/pi.rs b/src/device/pi.rs
+index 724a134..47db19e 100644
+--- a/src/device/pi.rs
++++ b/src/device/pi.rs
+@@ -69,6 +69,7 @@ fn dma_read(device: &mut device::Device) {
+     ui::video::check_rdram_read(dram_addr, length);
+ 
+     let cycles = (handler.read)(device, cart_addr, dram_addr, length);
++    let cycles = device::hw_timing::pi_dma(device, cart_addr, length, cycles);
+ 
+     device::events::create_event(device, device::events::EVENT_TYPE_PI, cycles);
+ 
+@@ -98,6 +99,7 @@ fn dma_write(device: &mut device::Device) {
+     ui::video::check_rdram_write(dram_addr, length);
+ 
+     let cycles = (handler.write)(device, cart_addr, dram_addr, length);
++    let cycles = device::hw_timing::pi_dma(device, cart_addr, length, cycles);
+ 
+     device::events::create_event(device, device::events::EVENT_TYPE_PI, cycles);
+ 
+diff --git a/src/device/vi.rs b/src/device/vi.rs
+index 9a972ae..b96f71d 100644
+--- a/src/device/vi.rs
++++ b/src/device/vi.rs
+@@ -120,7 +120,11 @@ pub fn write_regs(device: &mut device::Device, address: u64, value: u32, mask: u
+ }
+ 
+ pub fn update_screen(device: &mut device::Device) {
+-    if !netplay::in_rollback(device.netplay.as_ref()) {
++    // n64-llm --headless: no VI scanout and no present. Neither touches emulated state (RDRAM
++    // coherency with the RDP is kept by rdp_check_rdram), and presenting to a hidden window
++    // paces the emulator to the display refresh.
++    let headless = device.ui.n64llm.headless;
++    if !headless && !netplay::in_rollback(device.netplay.as_ref()) {
+         ui::video::render_frame();
+     }
+ 
+@@ -142,7 +146,9 @@ pub fn update_screen(device: &mut device::Device) {
+     }
+ 
+     if !netplay::in_rollback(device.netplay.as_ref()) {
+-        ui::video::update_screen();
++        if !headless {
++            ui::video::update_screen();
++        }
+         device.ui.speed_limiter.frame_counter += 1;
+         let _ = device.ui.video.vis_tx.as_ref().unwrap().send(true);
+     }
+diff --git a/src/lib.rs b/src/lib.rs
+index bac3178..d0f014c 100644
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -97,6 +97,48 @@ pub struct Args {
+         help = "Password for RetroAchievements"
+     )]
+     pub ra_password: Option<String>,
++    #[arg(
++        long,
++        help = "n64-llm: map IS-Viewer at 0x13FF0000-0x13FFFFFF even for ROMs larger than that (CPU reads of those ROM bytes return the IS-Viewer buffer; PI DMA still reads the ROM). Also GOPHER64_FORCE_IS_VIEWER=1"
++    )]
++    pub force_is_viewer: bool,
++    #[arg(
++        long,
++        value_name = "IMAGE",
++        help = "n64-llm: back the SummerCart64 SD card with this raw image file (any size, read-only: writes are kept in memory and discarded on exit). Also GOPHER64_SD_IMAGE=IMAGE"
++    )]
++    pub sd_image: Option<String>,
++    #[arg(
++        long,
++        value_name = "DIR",
++        help = "n64-llm: keep config, saves and cache in DIR/{config,data,cache} instead of the usual (or portable) dirs, so parallel instances do not share them. Also GOPHER64_DATA_DIR=DIR"
++    )]
++    pub data_dir: Option<String>,
++    #[arg(
++        long,
++        help = "n64-llm: run as fast as the host allows (no speed limiter, no vsync). Emulated timing is unchanged. Also GOPHER64_NO_SPEED_LIMIT=1"
++    )]
++    pub no_speed_limit: bool,
++    #[arg(
++        long,
++        help = "n64-llm: hidden window (never shown, never takes focus) and no audio output. Also GOPHER64_HEADLESS=1"
++    )]
++    pub headless: bool,
++    #[arg(
++        long,
++        value_name = "SEED",
++        help = "n64-llm: seed the emulator's PI/SI interrupt-time jitter (normally from the OS) so a run is bit-reproducible. Also GOPHER64_RNG_SEED=SEED"
++    )]
++    pub rng_seed: Option<u64>,
++    #[arg(
++        long,
++        help = "n64-llm: timing calibrated on a real N64 + SummerCart64: PI DMAs cost a little more per 128 bytes, SC64 SD reads take time (22.3 MB/s + 0.4 ms) and report busy, cartridge DMAs hold SD reads off. Also GOPHER64_HW_TIMING=1; tune with GOPHER64_HW_PI_BLOCK, GOPHER64_HW_SD_KBS, GOPHER64_HW_SD_LAT_US, GOPHER64_HW_SD_HOLDOFF"
++    )]
++    pub hw_timing: bool,
++}
++
++fn env_flag(name: &str) -> bool {
++    std::env::var(name).is_ok_and(|v| !v.is_empty() && v != "0")
+ }
+ 
+ #[cfg(feature = "gui")]
+@@ -120,6 +162,35 @@ pub fn create_runtime() -> (tokio::sync::oneshot::Sender<()>, tokio::runtime::Ha
+ }
+ 
+ pub fn run(args: Args, arg_count: usize) -> std::io::Result<()> {
++    // n64-llm: these are read through the environment (get_dirs and the SDL audio driver are
++    // looked up in several places), so set them before anything else runs.
++    if let Some(dir) = &args.data_dir {
++        unsafe { std::env::set_var("GOPHER64_DATA_DIR", dir) };
++    }
++    // n64-llm: a batch runner sets this so that an instance never outlives it (it is headless
++    // and runs flat out, so a leftover is easy to miss)
++    if env_flag("GOPHER64_EXIT_WITH_PARENT") {
++        let parent = std::os::unix::process::parent_id();
++        std::thread::spawn(move || {
++            loop {
++                std::thread::sleep(std::time::Duration::from_secs(1));
++                if std::os::unix::process::parent_id() != parent {
++                    std::process::exit(1);
++                }
++            }
++        });
++    }
++    if let Some(seed) = args.rng_seed {
++        unsafe { std::env::set_var("GOPHER64_RNG_SEED", seed.to_string()) };
++    }
++    let headless = args.headless || env_flag("GOPHER64_HEADLESS");
++    if headless {
++        unsafe {
++            std::env::set_var("SDL_AUDIO_DRIVER", "dummy");
++            // no Dock icon or menu bar: a background app, so batches of instances stay out of the way
++            std::env::set_var("SDL_MAC_BACKGROUND_APP", "1");
++        }
++    }
+     let dirs = ui::get_dirs();
+ 
+     std::fs::create_dir_all(&dirs.config_dir)?;
+@@ -163,6 +234,32 @@ pub fn run(args: Args, arg_count: usize) -> std::io::Result<()> {
+ 
+         let mut device = device::Device::new(true);
+ 
++        device.ui.n64llm.force_is_viewer = args.force_is_viewer
++            || env_flag("GOPHER64_FORCE_IS_VIEWER");
++        device.ui.n64llm.no_speed_limit = args.no_speed_limit || env_flag("GOPHER64_NO_SPEED_LIMIT");
++        device.ui.n64llm.headless = headless;
++        if args.hw_timing || env_flag("GOPHER64_HW_TIMING") {
++            let hw = device::hw_timing::HwTiming::from_env();
++            eprintln!("[INFO]: hw-timing {}", hw.describe());
++            device.ui.n64llm.hw = Some(hw);
++        }
++        if device.ui.n64llm.no_speed_limit {
++            device.ui.speed_limiter.enabled = false;
++        }
++        if let Some(path) = args.sd_image.clone().or_else(|| {
++            std::env::var("GOPHER64_SD_IMAGE")
++                .ok()
++                .filter(|v| !v.is_empty())
++        }) {
++            match device::cart::sd_image::SdImage::open(std::path::Path::new(&path)) {
++                Ok(image) => {
++                    eprintln!("[INFO]: sd-image {} ({} bytes)", path, image.len());
++                    device.ui.n64llm.sd_image = Some(image);
++                }
++                Err(e) => return Err(Error::other(format!("Could not open SD image {path}: {e}"))),
++            }
++        }
++
+         device.ui.config.ui.recent_roms.retain(|x| *x != game);
+         device.ui.config.ui.recent_roms.insert(0, game);
+         device.ui.config.ui.recent_roms.truncate(5);
+diff --git a/src/ui.rs b/src/ui.rs
+index b99f552..bd87228 100644
+--- a/src/ui.rs
++++ b/src/ui.rs
+@@ -140,8 +140,24 @@ impl Default for SpeedLimiter {
+     }
+ }
+ 
++/// n64-llm patch: opt-in debugging options (all off by default).
++#[derive(Default)]
++pub struct N64Llm {
++    /// Map IS-Viewer at 0x13FF0000-0x13FFFFFF even when the ROM is larger than that.
++    pub force_is_viewer: bool,
++    /// Host file backing the SummerCart64 SD card instead of the 64 MiB save image.
++    pub sd_image: Option<crate::device::cart::sd_image::SdImage>,
++    /// No speed limiter and no vsync: emulated time runs as fast as the host allows.
++    pub no_speed_limit: bool,
++    /// Hidden window, never focused; audio goes to SDL's dummy driver.
++    pub headless: bool,
++    /// Timing model calibrated on real hardware (PI DMA, SC64 SD reads); None = upstream timing.
++    pub hw: Option<crate::device::hw_timing::HwTiming>,
++}
++
+ #[derive(Default)]
+ pub struct Ui {
++    pub n64llm: N64Llm,
+     pub dirs: Dirs,
+     pub config: config::Config,
+     pub game_id: String,
+@@ -215,6 +231,16 @@ pub fn get_dirs() -> Dirs {
+ 
+     #[cfg(not(target_os = "android"))]
+     {
++        if let Ok(dir) = std::env::var("GOPHER64_DATA_DIR")
++            && !dir.is_empty()
++        {
++            let dir = std::path::PathBuf::from(dir);
++            return Dirs {
++                config_dir: dir.join("config"),
++                data_dir: dir.join("data"),
++                cache_dir: dir.join("cache"),
++            };
++        }
+         let exe_path = std::env::current_exe().unwrap();
+         let portable_dir = exe_path.parent();
+         let portable = portable_dir.unwrap().join("portable.txt").exists();
+@@ -241,6 +267,7 @@ impl Ui {
+         let (fps_tx, fps_rx) = tokio::sync::mpsc::unbounded_channel();
+         let (vis_tx, vis_rx) = tokio::sync::mpsc::unbounded_channel();
+         Ui {
++            n64llm: N64Llm::default(),
+             input: Input {
+                 controllers: [
+                     input::Controllers {
+diff --git a/src/ui/storage.rs b/src/ui/storage.rs
+index 0fe2469..c227417 100644
+--- a/src/ui/storage.rs
++++ b/src/ui/storage.rs
+@@ -413,6 +413,9 @@ pub fn compress_file(data: &[(&[u8], &str)]) -> Result<Vec<u8>, zip::result::Zip
+ }
+ 
+ fn writeback_sdcard(device: &mut device::Device) {
++    if device.ui.n64llm.sd_image.is_some() {
++        return; // n64-llm: the SD image is read-only (writes live in the overlay)
++    }
+     let length;
+     let save_data: &[u8];
+     if device.ui.storage.saves.eeprom.write_pending {
+diff --git a/src/ui/video.rs b/src/ui/video.rs
+index fa091af..82e69bf 100644
+--- a/src/ui/video.rs
++++ b/src/ui/video.rs
+@@ -22,7 +22,7 @@ fn build_gfx_info(device: &mut device::Device, netplay: bool) -> GFX_INFO {
+         PAL: device.cart.pal,
+         fullscreen: device.ui.video.fullscreen,
+         widescreen: device.ui.video.widescreen,
+-        vsync: if !netplay {
++        vsync: if !netplay && !device.ui.n64llm.no_speed_limit {
+             device.ui.config.video.vsync
+         } else {
+             false
+@@ -67,7 +67,9 @@ pub fn init(device: &mut device::Device, netplay: bool) {
+         | sdl3_sys::video::SDL_WINDOW_RESIZABLE
+         | sdl3_sys::video::SDL_WINDOW_INPUT_FOCUS;
+ 
+-    if device.ui.video.fullscreen {
++    if device.ui.n64llm.headless {
++        flags = sdl3_sys::video::SDL_WINDOW_VULKAN | sdl3_sys::video::SDL_WINDOW_HIDDEN;
++    } else if device.ui.video.fullscreen {
+         flags |= sdl3_sys::video::SDL_WINDOW_FULLSCREEN;
+     }
+ 
+@@ -111,7 +113,7 @@ pub fn init(device: &mut device::Device, netplay: bool) {
+             }
+         );
+     }
+-    if !unsafe { sdl3_sys::video::SDL_ShowWindow(device.ui.video.window) } {
++    if !device.ui.n64llm.headless && !unsafe { sdl3_sys::video::SDL_ShowWindow(device.ui.video.window) } {
+         let err = sdl3_sys::error::SDL_GetError();
+         panic!(
+             "Could not show window: {}",
+@@ -246,9 +248,10 @@ pub fn check_callback(device: &mut device::Device) -> (bool, bool) {
+                 device.cpu.clock_rate, // 1 second
+             );
+         }
+-        if device.ui.speed_limiter.enabled != callback.enable_speedlimiter {
++        let enable = callback.enable_speedlimiter && !device.ui.n64llm.no_speed_limit;
++        if device.ui.speed_limiter.enabled != enable {
+             speed_limiter_toggled = true;
+-            device.ui.speed_limiter.enabled = callback.enable_speedlimiter;
++            device.ui.speed_limiter.enabled = enable;
+         }
+     }
+ 
