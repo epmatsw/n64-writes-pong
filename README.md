@@ -599,6 +599,8 @@ setting) for checking another console and cartridge: `make -C src/pitiming`.
   game on the project page. `docs/play/n64js-core.js` is a build of it and
   `tools/play/n64js-v1.0.6.patch` is a change to it; both are under n64js's MIT licence
   (`docs/play/LICENSE-n64js.txt`).
+- [newlib](https://sourceware.org/newlib/), the C library linked into `samples/pong.z64` (and its
+  copy `docs/play/pong.z64`). Its notices are in `docs/play/LICENSE-pong-rom.txt`.
 - [SummerCart64](https://summercart64.dev), the open-source flash cartridge.
 - [Gemma](https://ai.google.dev/gemma) by Google; the weights are not part of this repository and
   are under the Gemma Terms of Use.

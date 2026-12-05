@@ -6,16 +6,19 @@ WebAssembly: n64js recompiles MIPS code to JavaScript at run time. Nothing in th
 until the visitor presses Start, and nothing is fetched from any other site.
 
 n64js is MIT-licensed and includes reciprocal tables derived from ares (ISC) and n64-systemtest
-(MIT); all three notices are in [LICENSE-n64js.txt](LICENSE-n64js.txt). Everything else here is
-public domain like the rest of the repository.
+(MIT); all three notices are in [LICENSE-n64js.txt](LICENSE-n64js.txt) and in the leading comment of
+`n64js-core.js`. The ROM is linked against the newlib C library, whose notices are in
+[LICENSE-pong-rom.txt](LICENSE-pong-rom.txt). Everything else here is public domain like the rest of
+the repository.
 
 ## Files
 
 | File | Bytes | gzip -9 | SHA-256 | Source | Licence |
 | --- | ---: | ---: | --- | --- | --- |
-| `n64js-core.js` | 428780 | 120963 | `3214cc7d1760f3a1d7fa14eab13f4ec67458b93394b9b39d696c418ce479d868` | built by `tools/play-build.ts`: n64js v1.0.6 + `tools/play/n64js-v1.0.6.patch` + `tools/play/core.js`, bundled and minified with Bun 1.4.5 | MIT |
-| `LICENSE-n64js.txt` | 3193 | 1171 | `10fdc2f8e28d5a7bf8215f514be43a1533ac887452c49041d486b65e72e4e7bd` | n64js `LICENSE`, followed by the notices in n64js's `src/rsp/rsp_recip.js` (ares, ISC; n64-systemtest, MIT) | MIT, ISC |
-| `pong.z64` | 147456 | 111018 | `2f4351d5bc976582e3364a52c13bc48b74bdf5a329b9af43cb9e83b665e316ff` | copy of `samples/pong.z64`, unchanged: the ROM built from the program the console wrote | public domain |
+| `n64js-core.js` | 432008 | 122116 | `0560315873f0aba05d9398cffb81d16c9ab47da9aae6290ea2e717058d81580c` | built by `tools/play-build.ts`: n64js v1.0.6 + `tools/play/n64js-v1.0.6.patch` + `tools/play/core.js`, bundled and minified with Bun 1.4.5 | MIT |
+| `LICENSE-n64js.txt` | 3193 | 1171 | `10fdc2f8e28d5a7bf8215f514be43a1533ac887452c49041d486b65e72e4e7bd` | n64js `LICENSE`, followed by the notices in n64js's `src/rsp/rsp_recip.js` (ares, ISC; n64-systemtest, MIT); the same text is in the leading comment of `n64js-core.js` | MIT, ISC |
+| `pong.z64` | 147456 | 111018 | `2f4351d5bc976582e3364a52c13bc48b74bdf5a329b9af43cb9e83b665e316ff` | copy of `samples/pong.z64`, unchanged: the ROM built from the program the console wrote | the game: public domain; linked libraries: see `LICENSE-pong-rom.txt` |
+| `LICENSE-pong-rom.txt` | 17866 | 3147 | `c25a16716735a8a517fe03c9340abf68cca36c24af051ff8144f71d05ccaead4` | copy of `tools/play/pong-rom-notices.txt`: the notices of the libraries linked into the ROM (newlib's BSD-style notices; libdragon, Unlicense; FatFs) | BSD-style and others, as listed |
 | `play.js` | 7164 | 2712 | `d98930e3ffdbc726e2010853094aef103fd5a69cdebf03f4fe0fdafcf6e10d5d` | written for this page | public domain |
 | `play.css` | 2518 | 969 | `942af86a3485e6803deb014998269e9b364368251c8d50d80d95dbbb44d3115a` | written for this page | public domain |
 

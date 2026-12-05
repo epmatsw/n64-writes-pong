@@ -2,8 +2,8 @@
 //   bun tools/play-build.ts
 // It fetches n64js (https://github.com/hulkholden/n64js, MIT) at a pinned commit, applies
 // tools/play/n64js-v1.0.6.patch, bundles it with the entry point tools/play/core.js into
-// docs/play/n64js-core.js, copies the ROM (samples/pong.z64, unchanged) and n64js's licence next
-// to it, and writes docs/play/README.md with where each file came from and its SHA-256.
+// docs/play/n64js-core.js with n64js's notices in its leading comment, copies the ROM
+// (samples/pong.z64, unchanged), n64js's licence and the ROM's library notices next to it, and writes docs/play/README.md with where each file came from and its SHA-256.
 // The page part (docs/play/play.js, docs/play/play.css) is hand-written and is not generated.
 import { $ } from "bun";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -44,9 +44,6 @@ const res = await Bun.build({
 });
 if (!res.success) throw new AggregateError(res.logs, "bundling n64js failed");
 writeFileSync(built, await res.outputs[0].text());
-const banner = "/*! n64js " + N64JS_TAG + " (" + N64JS_REPO + ", commit " + N64JS_COMMIT + ") with the changes in tools/play/n64js-" + N64JS_TAG + ".patch.\n" +
-  "    Copyright (C) 2012 Paul Holden. MIT licence: see LICENSE-n64js.txt in this folder. */\n";
-writeFileSync(join(out, "n64js-core.js"), banner + readFileSync(built, "utf8"));
 // The minifier drops comments, so the notices of code that n64js itself includes go in the licence
 // file: the leading comment of src/rsp/rsp_recip.js (tables derived from ares, ISC, and
 // n64-systemtest, MIT), which is part of the bundle.
@@ -54,17 +51,27 @@ const recip = readFileSync(join(src, "src", "rsp", "rsp_recip.js"), "utf8").spli
 const first = recip.findIndex(l => l.startsWith("//"));
 const notice = recip.slice(first, recip.findIndex((l, i) => i > first && !l.startsWith("//"))).map(l => l.replace(/^\/\/ ?/, "")).join("\n").trim();
 if (!/ares team/.test(notice) || !/lemmy-64/.test(notice)) throw new Error("rsp_recip.js notice not found");
-writeFileSync(join(out, "LICENSE-n64js.txt"), readFileSync(join(src, "LICENSE"), "utf8").trimEnd() +
-  "\n\n----\nn64js includes the following (src/rsp/rsp_recip.js):\n\n" + notice + "\n");
+const licence = readFileSync(join(src, "LICENSE"), "utf8").trimEnd() +
+  "\n\n----\nn64js includes the following (src/rsp/rsp_recip.js):\n\n" + notice + "\n";
+writeFileSync(join(out, "LICENSE-n64js.txt"), licence);
+// The same notices also travel inside the bundle, so a copy of n64js-core.js on its own still carries them.
+if (licence.includes("*/")) throw new Error("licence text would end the banner comment");
+const banner = "/*! n64js " + N64JS_TAG + " (" + N64JS_REPO + ", commit " + N64JS_COMMIT + ") with the changes in tools/play/n64js-" + N64JS_TAG + ".patch.\n" +
+  "Copyright (C) 2012 Paul Holden. MIT licence. The full notices follow; they are also in LICENSE-n64js.txt in this folder.\n\n" + licence + "*/\n";
+writeFileSync(join(out, "n64js-core.js"), banner + readFileSync(built, "utf8"));
 copyFileSync(join(root, "samples", "pong.z64"), join(out, "pong.z64"));
+// The ROM is a binary, so the notices of the libraries linked into it (newlib; libdragon and FatFs
+// are named there too) ship as a file next to it. The list was made from the ROM's linker map.
+copyFileSync(join(root, "tools", "play", "pong-rom-notices.txt"), join(out, "LICENSE-pong-rom.txt"));
 
 const rom = sha256(join(out, "pong.z64"));
 if (rom !== sha256(join(root, "samples", "pong.z64"))) throw new Error("ROM copy differs");
 const gz = (path: string) => Bun.gzipSync(readFileSync(path), { level: 9 }).length;
 const rows = [
   ["n64js-core.js", "built by `tools/play-build.ts`: n64js " + N64JS_TAG + " + `tools/play/n64js-" + N64JS_TAG + ".patch` + `tools/play/core.js`, bundled and minified with Bun " + Bun.version, "MIT"],
-  ["LICENSE-n64js.txt", "n64js `LICENSE`, followed by the notices in n64js's `src/rsp/rsp_recip.js` (ares, ISC; n64-systemtest, MIT)", "MIT, ISC"],
-  ["pong.z64", "copy of `samples/pong.z64`, unchanged: the ROM built from the program the console wrote", "public domain"],
+  ["LICENSE-n64js.txt", "n64js `LICENSE`, followed by the notices in n64js's `src/rsp/rsp_recip.js` (ares, ISC; n64-systemtest, MIT); the same text is in the leading comment of `n64js-core.js`", "MIT, ISC"],
+  ["pong.z64", "copy of `samples/pong.z64`, unchanged: the ROM built from the program the console wrote", "the game: public domain; linked libraries: see `LICENSE-pong-rom.txt`"],
+  ["LICENSE-pong-rom.txt", "copy of `tools/play/pong-rom-notices.txt`: the notices of the libraries linked into the ROM (newlib's BSD-style notices; libdragon, Unlicense; FatFs)", "BSD-style and others, as listed"],
   ["play.js", "written for this page", "public domain"],
   ["play.css", "written for this page", "public domain"],
 ].filter(([f]) => existsSync(join(out, f)));
@@ -76,8 +83,10 @@ WebAssembly: n64js recompiles MIPS code to JavaScript at run time. Nothing in th
 until the visitor presses Start, and nothing is fetched from any other site.
 
 n64js is MIT-licensed and includes reciprocal tables derived from ares (ISC) and n64-systemtest
-(MIT); all three notices are in [LICENSE-n64js.txt](LICENSE-n64js.txt). Everything else here is
-public domain like the rest of the repository.
+(MIT); all three notices are in [LICENSE-n64js.txt](LICENSE-n64js.txt) and in the leading comment of
+\`n64js-core.js\`. The ROM is linked against the newlib C library, whose notices are in
+[LICENSE-pong-rom.txt](LICENSE-pong-rom.txt). Everything else here is public domain like the rest of
+the repository.
 
 ## Files
 
